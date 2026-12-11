@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Boxhead Bash</title>
+<meta name="claude:search" content="Boxhead Bash is a pixel-art physics launcher game in the style of Angry Birds. Drag back and release to fling square-faced birds at towers of blocks and round pink pigs across 30 levels with combo scoring, then tap mid-flight to trigger each bird’s ability. Cream, black and red zine-like look with hard drop shadows.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e9e4d7;--ink:#111;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1d1c19;--ink:#eee}}
+:root[data-theme=dark]{--bg:#1d1c19;--ink:#eee}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Courier New",monospace}
+body{display:flex;flex-direction:column;align-items:center;padding:12px}
+canvas{width:100%;max-width:960px;image-rendering:pixelated;touch-action:none;border:3px solid var(--ink);box-shadow:6px 6px 0 var(--ink);background:#e9e4d7;box-sizing:border-box}
+p{max-width:960px;font-size:13px;margin:16px 4px}
+</style></head><body>
+<h1 style="margin:4px 0 12px;font-size:26px;letter-spacing:2px">BOXHEAD BASH</h1>
+<canvas id="c" width="640" height="360"></canvas>
+<p>Drag the box back and release. Tap during flight to use its ability. Click after a round to continue. Press R to restart. Knock out several pigs in quick succession for combo bonuses.</p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+const {Engine,Bodies,Body,Composite,Events,Vector}=Matter;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=640,H=360,GY=330,AX=100,AY=268,K='#111',C='#fbfaf6',RED='#c0392b',PINK='#d9958f';
+const COL={paper:'#fbfaf6',wood:'#c8a26b',stone:'#9a968c',glass:'#bfe0e8'};
+const MAT={paper:{d:.0008,hp:20},wood:{d:.0015,hp:60},stone:{d:.004,hp:160},glass:{d:.001,hp:25}};
+const PIG={grunt:{r:13,hp:30},helmet:{r:13,hp:75},king:{r:18,hp:100}};
+const BIRD={smirk:{n:'Milo',d:.004,r:.2,a:'dash'},deadpan:{n:'Doug',d:.009,r:.1,a:'slam down'},snooze:{n:'Nate',d:.003,r:.2,a:'naps, then booms'},gasp:{n:'Gus',d:.004,r:.3,a:'shockwave'},cheer:{n:'Charlie',d:.004,r:.3,a:'splits in three'},grin:{n:'Gigi',d:.004,r:.85,a:'very bouncy'}};
+const E=[[2,3,3,3],[7,3,3,3]],UP=[[2,5,1,1],[3,4,1,1],[4,5,1,1],[7,5,1,1],[8,4,1,1],[9,5,1,1]];
+const FACE={
+ smirk:[...E,[3,8,1,1],[4,7,1,1],[5,8,1,1],[6,7,1,1],[7,8,1,1]],
+ deadpan:[[2,4,3,2],[7,4,3,2],[3,8,6,1]],
+ snooze:[[2,6,3,1],[7,6,3,1],[5,9,2,1],[7,2,3,1],[8,3,1,1],[7,4,3,1]],
+ gasp:[...E,[5,8,2,2]],
+ cheer:[...UP,[3,7,1,1],[4,8,4,1],[8,7,1,1]],
+ grin:[...UP,[2,7,1,1],[3,8,6,1],[9,7,1,1]]};
+const CUT={smirk:[[3,4,2,1],[8,4,2,1]],gasp:[[3,4,1,1],[8,4,1,1]]};
+const LEVELS=[
+ {birds:['deadpan','cheer','gasp'],blocks:[['wood',440,305,10,50],['wood',480,305,10,50],['wood',460,275,60,10]],pigs:[['grunt',460,317],['grunt',460,257]]},
+ {birds:['smirk','deadpan','cheer','grin'],blocks:[['stone',420,305,12,50],['stone',500,305,12,50],['wood',460,275,100,10],['glass',440,250,10,40],['glass',480,250,10,40],['wood',460,225,60,10]],pigs:[['grunt',460,317],['helmet',460,207],['grunt',560,317]]},
+ {birds:['gasp','snooze','deadpan','cheer','smirk'],blocks:[['paper',400,305,10,50],['stone',470,305,12,50],['paper',540,305,10,50],['wood',435,275,70,10],['wood',507,275,70,10],['glass',470,245,10,50],['wood',470,215,90,10]],pigs:[['grunt',435,317],['helmet',505,317],['king',470,192]]}];
+function rngf(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let x=Math.imul(s^s>>>15,1|s);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
+function gen(i){const r=rngf(i*7919+13),d=i/29,pk=a=>a[r()*a.length|0];
+ const pool=d<.2?['paper','wood','wood']:d<.5?['wood','wood','glass','stone']:d<.8?['wood','glass','stone','stone']:['stone','stone','glass','wood'];
+ const nt=Math.min(4,1+(i>5)+(i>13)+(i>21)),x0=600-(nt-1)*74,bt=(i+1)%10===0?r()*nt|0:-1,blocks=[],pigs=[];
+ const pt=()=>r()<d*.8?'helmet':'grunt';
+ for(let k=0;k<nt;k++){const x=x0+k*74,n=1+Math.min(2,r()*(1+d*2.2)|0),pm=pk(pool),lm=pk(pool);
+  for(let f=0;f<n;f++){const by=GY-f*50;blocks.push([pm,x-24,by-20,10,40],[pm,x+24,by-20,10,40],[lm,x,by-45,64,10])}
+  if(r()<.85||k===0)pigs.push([pt(),x,GY-13]);
+  if(n>1&&r()<.5)pigs.push([pt(),x,GY-(n-1)*50-13]);
+  if(k===bt)pigs.push(['king',x,GY-n*50-18]);else if(k===nt-1||r()<.6)pigs.push([pt(),x,GY-n*50-13])}
+ if(i>9){const w=i>19?3:2;for(let j=0;j<w;j++)blocks.push(['stone',x0-46,GY-15-j*30,12,30])}
+ const MB={paper:['smirk','cheer','grin'],wood:['smirk','smirk','cheer','deadpan'],glass:['cheer','cheer','grin','smirk'],stone:['snooze','gasp','deadpan','deadpan']},ok=k=>k==='grin'?i>4:k==='snooze'?i>5:true;
+ const cnt=Math.min(6,1+Math.ceil(pigs.length*.7));
+ const cm={},pl=[];blocks.forEach(b=>cm[b[0]]=(cm[b[0]]||0)+1);
+ for(const m in cm)for(let j=0;j<cm[m];j++)pl.push(...MB[m].filter(ok));
+ if(pigs.some(p=>p[0]!=='grunt'))pl.push('deadpan','gasp','deadpan');
+ const dom=Object.keys(cm).sort((a,b)=>cm[b]-cm[a])[0],bl=[pk(MB[dom].filter(ok))];
+ while(bl.length<cnt)bl.push(pk(pl));
+ return{birds:bl,blocks,pigs}}
+function banner2(a,s,u){ctx.fillStyle=K;ctx.fillRect(152,112,340,110);ctx.fillStyle=C;ctx.fillRect(146,106,340,110);ctx.strokeStyle=K;ctx.lineWidth=2;ctx.strokeRect(147,107,338,108);ctx.fillStyle=K;ctx.textAlign='center';ctx.font='bold 20px "Courier New",monospace';ctx.fillText(a,316,140);ctx.font='bold 12px "Courier New",monospace';ctx.fillText(s,316,170);ctx.fillText(u,316,194);ctx.textAlign='left'}
+const NL=30;let best=0,bestLv=0,newBest=0;
+try{best=+localStorage.getItem('bb-best')||0;bestLv=+localStorage.getItem('bb-lv')||0}catch(e){}
+function bank(){const nb=score>best;if(nb)best=score;if(lvl+1>bestLv)bestLv=lvl+1;try{localStorage.setItem('bb-best',best);localStorage.setItem('bb-lv',bestLv)}catch(e){}return nb}
+let engine,lvl=0,score=0,shown=0,lvlStart=0,fired=0,combo=0,lastKill=-999,pigWin=-999,pigN=0,maxCombo=0,texts=[],birds=[],cur=null,live=[],state='aim',parts=[],t=0,flight=0,drag=false;
+const add=b=>Composite.add(engine.world,b);
+function mk(k,pos,s){const b=Bodies.rectangle(pos.x,pos.y,s,s,{density:BIRD[k].d,restitution:BIRD[k].r,friction:.6,frictionAir:0,plugin:{kind:k,size:s,used:true}});add(b);return b}
+function nextBird(){if(!birds.length){cur=null;return}cur=mk(birds.shift(),{x:AX,y:AY},24);cur.plugin.used=false;Body.setStatic(cur,true);state='aim'}
+function load(i){
+ engine=Engine.create();
+ add(Bodies.rectangle(W/2,GY+20,W*3,40,{isStatic:true,friction:.9}));
+ const L=i<3?LEVELS[i]:gen(i);
+ L.blocks.forEach(([m,x,y,w,h])=>add(Bodies.rectangle(x,y,w,h,{density:MAT[m].d,friction:.6,restitution:.1,plugin:{m,hp:MAT[m].hp}})));
+ L.pigs.forEach(([k,x,y])=>add(Bodies.circle(x,y,PIG[k].r,{density:.002,friction:.5,restitution:.1,plugin:{pig:k,hp:PIG[k].hp}})));
+ birds=[...L.birds];parts=[];live=[];texts=[];drag=false;lvlStart=score;fired=0;combo=0;maxCombo=0;pigN=0;state='aim';nextBird();
+ Events.on(engine,'collisionStart',hit)}
+function hit(e){for(const {bodyA:a,bodyB:b} of e.pairs){const sp=Vector.magnitude(Vector.sub(a.velocity,b.velocity));
+ for(const [x,y] of [[a,b],[b,a]]){const p=x.plugin;if(!p||x.isStatic)continue;
+  if(p.kind==='snooze'&&!p.fuse&&x===cur)p.fuse=t+110;
+  if(sp>2.5&&p.hp!==undefined)p.hp-=sp*(y.isStatic?x.mass*.5:y.mass)*2.2}}}
+function burst(x,y,c,n){for(let i=0;i<n;i++)parts.push({x,y,vx:(Math.random()-.5)*6,vy:-Math.random()*4,l:30,c})}
+const PV={grunt:5000,helmet:7500,king:12000},NAMES=['','','DOUBLE KILL','TRIPLE KILL','QUAD KILL'];
+function pop(x,y,s,c){texts.push({x:Math.min(W-80,Math.max(80,x)),y,s,c:c||K,l:70})}
+function kill(b){const p=b.plugin,{x,y}=b.position;Composite.remove(engine.world,b);
+ if(!p.pig&&!p.m){burst(x,y,C,8);return}
+ combo=t-lastKill<60?combo+1:1;lastKill=t;maxCombo=Math.max(maxCombo,combo);
+ let g=p.pig?PV[p.pig]:500;
+ if(combo>=2)g+=(combo-1)*(p.pig?1000:100);
+ if(p.boomed&&p.pig){g+=1000;pop(x,y-30,'BLAST +1000',RED)}
+ if(p.pig){pigN=t-pigWin<90?pigN+1:1;pigWin=t;if(pigN>=2){const bn=(pigN-1)*3000;g+=bn;pop(x,y-16,(NAMES[pigN]||'MEGA KILL')+' +'+bn,RED)}}
+ else if(combo>=5&&combo%5===0)pop(x,y-10,'COMBO x'+combo,K);
+ score+=g;burst(x,y,p.pig?PINK:COL[p.m],8)}
+function boom(x,y,r,k){burst(x,y,RED,12);for(const b of engine.world.bodies){if(b.isStatic)continue;const dx=b.position.x-x,dy=b.position.y-y,d=Math.hypot(dx,dy);
+ if(d<r&&d>.01){const f=1-d/r;Body.setVelocity(b,{x:b.velocity.x+dx/d*k*f,y:b.velocity.y+dy/d*k*f});if(b.plugin&&b.plugin.hp!==undefined){b.plugin.hp-=70*f;b.plugin.boomed=1}}}}
+function ability(){const b=cur;if(!b||state!=='flying'||b.plugin.used)return;const k=b.plugin.kind,v=b.velocity;
+ if(k==='smirk')Body.setVelocity(b,{x:v.x*1.9,y:v.y*1.9});
+ else if(k==='deadpan')Body.setVelocity(b,{x:v.x*.2,y:20});
+ else if(k==='gasp')boom(b.position.x,b.position.y,85,12);
+ else if(k==='cheer')[-.3,.3].forEach(a=>{const c=mk('cheer',{x:b.position.x,y:b.position.y+a*40},16),ca=Math.cos(a),sa=Math.sin(a);Body.setVelocity(c,{x:v.x*ca-v.y*sa,y:v.x*sa+v.y*ca});live.push(c)});
+ else return;
+ b.plugin.used=true}
+function step(){t++;shown+=(score-shown)*.12;texts.forEach(q=>{q.y-=.4;q.l--});texts=texts.filter(q=>q.l>0);parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.2;p.l--});parts=parts.filter(p=>p.l>0);
+ Engine.update(engine,1000/60);const bs=engine.world.bodies;
+ for(const b of bs.slice()){const p=b.plugin;if(b.isStatic||!p)continue;
+  if(p.hp<=0||(p.kind?(b.position.y>H+100||b.position.x>W+150||b.position.x<-100):(b.position.y>H+30||b.position.y<-120||b.position.x>W+30||b.position.x<-30)))kill(b);
+  else if(p.fuse&&t>p.fuse){p.fuse=0;boom(b.position.x,b.position.y,85,14);kill(b)}}
+ const pigs=bs.filter(b=>b.plugin&&b.plugin.pig).length;
+ if(pigs===0&&(state==='aim'||state==='flying')){state='won';const lb=birds.length*10000;if(lb){score+=lb;pop(320,90,'BIRDS LEFT +'+lb,RED)}if(fired===1){score+=20000;pop(320,66,'PERFECT +20000',RED)}newBest=bank()}
+ if(state==='flying'){flight++;live=live.filter(b=>bs.includes(b));
+  if((flight>45&&bs.every(b=>b.isStatic||b.speed<.35))||flight>480){if(birds.length)nextBird();else state='lost'}}}
+function poly(b,o){ctx.beginPath();b.vertices.forEach((v,i)=>ctx[i?'lineTo':'moveTo'](v.x+o,v.y+o));ctx.closePath()}
+function face(k,x,y,s,a,lit){ctx.save();ctx.translate(x,y);
+ ctx.fillStyle=K;ctx.save();ctx.translate(3,3);ctx.rotate(a);ctx.fillRect(-s/2,-s/2,s,s);ctx.restore();
+ ctx.rotate(a);ctx.scale(s/24,s/24);
+ const R=(L,c)=>{ctx.fillStyle=c;L.forEach(([x,y,w,h])=>ctx.fillRect(-12+x*2,-12+y*2,w*2,h*2))};
+ R([[0,0,12,12]],K);R([[1,1,10,10]],C);R(FACE[k],K);R(CUT[k]||[],C);R([[9,9,2,2]],lit?RED:'#8a7a72');ctx.restore()}
+function circ(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+function pig(b){const p=b.plugin,r=b.circleRadius,{x,y}=b.position;
+ circ(x+3,y+3,r+1,K);circ(x,y,r+1,K);circ(x,y,r-1,PINK);
+ ctx.save();ctx.translate(x,y);ctx.rotate(b.angle);ctx.fillStyle=K;ctx.fillRect(-7,-6,3,3);ctx.fillRect(4,-6,3,3);
+ ctx.fillStyle='#b8625c';ctx.fillRect(-5,1,10,6);ctx.fillStyle=K;ctx.fillRect(-3,3,2,2);ctx.fillRect(2,3,2,2);
+ if(p.pig==='helmet'){ctx.fillStyle=K;ctx.fillRect(-r,-r+2,2*r,8);ctx.fillStyle='#8a8a8a';ctx.fillRect(-r+2,-r+3,2*r-4,5)}
+ if(p.pig==='king'){ctx.fillStyle=K;ctx.fillRect(-9,-r-6,18,8);ctx.fillStyle='#e0b13a';ctx.fillRect(-7,-r-4,14,5);ctx.fillRect(-7,-r-6,3,3);ctx.fillRect(-1,-r-6,3,3);ctx.fillRect(4,-r-6,3,3)}
+ ctx.restore();if(p.hp<PIG[p.pig].hp*.5){ctx.fillStyle=K;ctx.fillRect(x-1,y-12,3,3)}}
+function banner(a,s){ctx.fillStyle=K;ctx.fillRect(172,122,300,90);ctx.fillStyle=C;ctx.fillRect(166,116,300,90);ctx.strokeStyle=K;ctx.lineWidth=2;ctx.strokeRect(167,117,298,88);
+ ctx.fillStyle=K;ctx.textAlign='center';ctx.font='bold 20px "Courier New",monospace';ctx.fillText(a,316,155);ctx.font='bold 12px "Courier New",monospace';ctx.fillText(s,316,185);ctx.textAlign='left'}
+function draw(){ctx.imageSmoothingEnabled=false;ctx.fillStyle='#e9e4d7';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle=K;ctx.fillRect(0,GY,W,H-GY);ctx.fillStyle=RED;ctx.fillRect(0,GY+6,W,2);
+ ctx.fillStyle=K;ctx.fillRect(AX-3,AY+20,6,GY-AY-20);ctx.fillRect(AX-12,AY+4,4,20);ctx.fillRect(AX+8,AY+4,4,20);ctx.fillRect(AX-12,AY+20,24,4);
+ if(drag&&cur){const c=cur.position;ctx.strokeStyle=K;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(AX-10,AY+6);ctx.lineTo(c.x,c.y);ctx.lineTo(AX+10,AY+6);ctx.stroke();
+  const vx=(AX-c.x)*.28,vy=(AY-c.y)*.28;ctx.fillStyle=RED;for(let i=1;i<=8;i++){const s=i*5;ctx.fillRect(c.x+vx*s-2,c.y+vy*s+.139*s*s-2,4,4)}}
+ for(const b of engine.world.bodies){const p=b.plugin;if(!p)continue;
+  if(p.m){poly(b,3);ctx.fillStyle=K;ctx.fill();poly(b,0);ctx.fillStyle=COL[p.m];ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=K;ctx.stroke();
+   if(p.hp<MAT[p.m].hp*.5){ctx.fillStyle=K;ctx.fillRect(b.position.x-2,b.position.y-1,4,2)}}
+  else if(p.pig)pig(b);else if(p.kind)face(p.kind,b.position.x,b.position.y,p.size,b.angle,!p.used)}
+ parts.forEach(p=>{ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,3,3)});
+ ctx.font='bold 13px "Courier New",monospace';ctx.textAlign='center';texts.forEach(q=>{ctx.fillStyle=C;ctx.fillText(q.s,q.x+1,q.y+1);ctx.fillStyle=q.c;ctx.fillText(q.s,q.x,q.y)});ctx.textAlign='left';
+ ctx.fillStyle=K;ctx.font='bold 12px "Courier New",monospace';ctx.fillText('LEVEL '+(lvl+1)+'/'+NL+'   SCORE '+Math.round(shown),10,18);ctx.textAlign='right';ctx.fillText('BEST '+best+(bestLv?' (LV '+bestLv+')':''),W-10,18);ctx.textAlign='left';
+ birds.forEach((k,i)=>face(k,22+i*24,40,16,0,true));
+ ctx.fillStyle=C;const k=cur&&cur.plugin.kind;
+ ctx.fillText(state==='aim'&&k?'DRAG BACK + RELEASE   '+BIRD[k].n.toUpperCase()+': '+BIRD[k].a:state==='flying'?'TAP NOW FOR ABILITY':'',10,H-8);
+ if(state==='won')banner2(lvl===NL-1?'ALL 30 CLEARED!':'CLEARED!',(newBest?'NEW BEST! ':'')+'LEVEL +'+(score-lvlStart)+'   TOTAL '+score,'BEST COMBO x'+maxCombo+'   CLICK TO '+(lvl===NL-1?'RESTART':'CONTINUE'));
+ if(state==='lost')banner2('OUT OF BIRDS','THIS ATTEMPT DOES NOT COUNT','CLICK TO RETRY')}
+const P=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
+cv.onpointerdown=e=>{const p=P(e);
+ if(state==='won'){if(lvl===NL-1){lvl=0;score=0;shown=0}else lvl++;load(lvl);return}
+ if(state==='lost'){score=lvlStart;load(lvl);return}
+ if(state==='aim'&&cur&&Math.hypot(p.x-cur.position.x,p.y-cur.position.y)<40){drag=true;cv.setPointerCapture(e.pointerId)}
+ else if(state==='flying')ability()};
+cv.onpointermove=e=>{if(!drag)return;const p=P(e);let dx=p.x-AX,dy=p.y-AY;const d=Math.hypot(dx,dy);if(d>60){dx*=60/d;dy*=60/d}Body.setPosition(cur,{x:AX+dx,y:AY+dy})};
+cv.onpointerup=()=>{if(!drag)return;drag=false;const b=cur,dx=AX-b.position.x,dy=AY-b.position.y;
+ if(Math.hypot(dx,dy)<10){Body.setPosition(b,{x:AX,y:AY});return}
+ Body.setStatic(b,false);Body.setVelocity(b,{x:dx*.28,y:dy*.28});state='flying';flight=0;live=[b];fired++};
+addEventListener('keydown',e=>{if(e.key==='r'||e.key==='R'){score=lvlStart;load(lvl)}});
+load(0);(function loop(){step();draw();requestAnimationFrame(loop)})();
+</script></body></html>
